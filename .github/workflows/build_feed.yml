@@ -1,0 +1,85 @@
+name: Build Paradoxo Feed
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mensagem.txt'
+      - 'foto.jpg'
+      - 'foto.jpeg'
+      - 'foto.png'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python & Pillow
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow
+        run: pip install Pillow
+
+      - name: Generate photo.bin and paradoxo.json
+        run: |
+          python - << 'EOF'
+          import json, os, time
+          from PIL import Image, ImageOps
+
+          W, H = 160, 120
+          msg = ""
+          if os.path.exists("mensagem.txt"):
+              with open("mensagem.txt", "r", encoding="utf-8") as f:
+                  msg = f.read().strip()[:140]
+
+          photo_src = None
+          for candidate in ("foto.jpg", "foto.jpeg", "foto.png"):
+              if os.path.exists(candidate):
+                  photo_src = candidate
+                  break
+
+          has_image = False
+          if photo_src:
+              img = Image.open(photo_src).convert("RGB")
+              img = ImageOps.fit(img, (W, H), method=Image.Resampling.LANCZOS)
+              out = bytearray(W * H * 2)
+              j = 0
+              for y in range(H):
+                  for x in range(W):
+                      r, g, b = img.getpixel((x, y))
+                      v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+                      out[j] = (v >> 8) & 0xFF
+                      out[j + 1] = v & 0xFF
+                      j += 2
+              with open("photo.bin", "wb") as f:
+                  f.write(out)
+              has_image = True
+
+          payload = {
+              "id": int(time.time()),
+              "message": msg,
+              "has_image": has_image,
+              "image_w": W,
+              "image_h": H,
+          }
+          with open("paradoxo.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          print("Generated:", payload)
+          EOF
+
+      - name: Commit generated feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add paradoxo.json
+          if [ -f photo.bin ]; then git add photo.bin; fi
+          git diff --cached --quiet || git commit -m "Update Paradoxo feed [skip ci]"
+          git push
