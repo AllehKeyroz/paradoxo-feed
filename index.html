@@ -14,6 +14,7 @@
       --text: #f3f3f7;
       --muted: #9898a8;
       --ok: #3ddc97;
+      --warn: #ffb84d;
       --err: #ff6b6b;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,7 +30,7 @@
     }
     .card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -46,7 +47,51 @@
     .sub {
       font-size: 0.85rem;
       color: var(--muted);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
+    }
+    .preview-panel {
+      background: #09090d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .preview-label {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .preview-bezel {
+      background: #000;
+      padding: 6px;
+      border-radius: 10px;
+      border: 2px solid #262632;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.6);
+      width: 100%;
+      max-width: 336px;
+    }
+    #screenPreview {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 4 / 3;
+      border-radius: 4px;
+      image-rendering: pixelated;
+    }
+    .preview-warn {
+      font-size: 0.76rem;
+      color: var(--warn);
+      min-height: 16px;
+      text-align: center;
     }
     label {
       display: block;
@@ -75,7 +120,7 @@
     }
     textarea {
       resize: vertical;
-      min-height: 92px;
+      min-height: 82px;
     }
     .counter {
       text-align: right;
@@ -86,39 +131,31 @@
     .photo-box {
       border: 1px dashed var(--border);
       border-radius: 10px;
-      padding: 14px;
-      text-align: center;
+      padding: 12px;
       background: #111117;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
     }
     .photo-box input[type="file"] {
-      width: 100%;
+      flex: 1;
+      min-width: 180px;
       color: var(--muted);
-      font-size: 0.85rem;
-    }
-    .preview-wrap {
-      margin-top: 12px;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-    .preview-wrap.visible { display: flex; }
-    canvas {
-      width: 160px;
-      height: 120px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      image-rendering: pixelated;
+      font-size: 0.84rem;
     }
     .btn-clear {
+      display: none;
       background: transparent;
       border: 1px solid var(--border);
       color: var(--muted);
       border-radius: 8px;
-      padding: 5px 10px;
+      padding: 6px 10px;
       font-size: 0.78rem;
       cursor: pointer;
     }
+    .btn-clear.visible { display: inline-block; }
     .btn-clear:hover { color: var(--text); border-color: var(--muted); }
     .btn-send {
       margin-top: 20px;
@@ -148,7 +185,18 @@
 <body>
   <main class="card">
     <h1>PARADOXO <span>// FEED</span></h1>
-    <p class="sub">Envie um recado e/ou foto direto para a plaquinha.</p>
+    <p class="sub">Veja como o recado vai aparecer na tela antes de enviar.</p>
+
+    <section class="preview-panel" aria-label="Preview da tela do Paradoxo">
+      <div class="preview-label">
+        <span>Preview da tela (320×240)</span>
+        <span id="modeBadge">Só texto</span>
+      </div>
+      <div class="preview-bezel">
+        <canvas id="screenPreview" width="320" height="240"></canvas>
+      </div>
+      <div id="previewWarn" class="preview-warn"></div>
+    </section>
 
     <form id="form">
       <label for="password">Senha do painel</label>
@@ -158,13 +206,10 @@
       <textarea id="message" maxlength="140" placeholder="Escreva o recado que vai aparecer na tela..."></textarea>
       <div class="counter"><span id="chars">0</span>/140</div>
 
-      <label for="photo">Foto (opcional — convertida para 160×120)</label>
+      <label for="photo">Foto (opcional — convertida para 160×120 RGB565)</label>
       <div class="photo-box">
         <input id="photo" type="file" accept="image/*" />
-        <div id="previewWrap" class="preview-wrap">
-          <canvas id="canvas" width="160" height="120"></canvas>
-          <button type="button" id="clearPhoto" class="btn-clear">Remover foto</button>
-        </div>
+        <button type="button" id="clearPhoto" class="btn-clear">Remover foto</button>
       </div>
 
       <button type="submit" id="submitBtn" class="btn-send">Enviar pro Paradoxo</button>
@@ -172,25 +217,30 @@
     </form>
   </main>
 
+  <canvas id="photoWork" width="160" height="120" style="display:none"></canvas>
+
   <script>
-    const W = 160, H = 120;
+    const IMG_W = 160, IMG_H = 120;
+    const SCR_W = 320, SCR_H = 240;
+
     const form = document.getElementById('form');
     const passwordEl = document.getElementById('password');
     const messageEl = document.getElementById('message');
     const charsEl = document.getElementById('chars');
     const photoEl = document.getElementById('photo');
-    const previewWrap = document.getElementById('previewWrap');
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const clearPhotoBtn = document.getElementById('clearPhoto');
     const submitBtn = document.getElementById('submitBtn');
     const statusEl = document.getElementById('status');
+    const modeBadge = document.getElementById('modeBadge');
+    const previewWarn = document.getElementById('previewWarn');
+
+    const workCanvas = document.getElementById('photoWork');
+    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+    const screenCanvas = document.getElementById('screenPreview');
+    const sctx = screenCanvas.getContext('2d');
 
     let imageB64 = null;
-
-    messageEl.addEventListener('input', () => {
-      charsEl.textContent = messageEl.value.length;
-    });
+    let quantImageData = null;
 
     function uint8ToBase64(bytes) {
       let binary = '';
@@ -201,11 +251,152 @@
       return btoa(binary);
     }
 
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function drawHeart(ctx, cx, cy, size, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx - size * 0.45, cy - size * 0.2, size * 0.5, 0, Math.PI * 2);
+      ctx.arc(cx + size * 0.45, cy - size * 0.2, size * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx - size * 0.92, cy - size * 0.05);
+      ctx.lineTo(cx + size * 0.92, cy - size * 0.05);
+      ctx.lineTo(cx, cy + size * 0.95);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function wrapLines(ctx, text, maxWidth) {
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function renderPreview() {
+      const COL_BG = '#0d0b14';
+      const COL_CARD = '#181426';
+      const COL_HEART = '#ff4d8d';
+      const COL_TEXT = '#f5f2ff';
+      const COL_MUTED = '#8e86a8';
+      const COL_LINE = '#2a243d';
+
+      // Fundo
+      sctx.fillStyle = COL_BG;
+      sctx.fillRect(0, 0, SCR_W, SCR_H);
+
+      // Header igual drawHeader("RECADO // PARADOXO", true)
+      sctx.fillStyle = '#141020';
+      sctx.fillRect(0, 0, SCR_W, 32);
+      sctx.fillStyle = COL_LINE;
+      sctx.fillRect(0, 32, SCR_W, 1);
+
+      // Botao voltar <
+      sctx.fillStyle = COL_MUTED;
+      sctx.font = 'bold 14px monospace';
+      sctx.textAlign = 'left';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('<', 12, 16);
+
+      // Titulo
+      sctx.fillStyle = COL_TEXT;
+      sctx.font = 'bold 13px sans-serif';
+      sctx.textAlign = 'center';
+      sctx.fillText('RECADO // PARADOXO', SCR_W / 2, 16);
+
+      const rawText = messageEl.value.trim();
+      let truncated = false;
+
+      if (quantImageData) {
+        modeBadge.textContent = 'Foto + Texto';
+
+        // Moldura da foto (78, 40, 164, 124)
+        sctx.fillStyle = COL_CARD;
+        sctx.fillRect(78, 40, 164, 124);
+        sctx.strokeStyle = COL_HEART;
+        sctx.lineWidth = 1;
+        sctx.strokeRect(78.5, 40.5, 163, 123);
+
+        // Foto 160x120 em (80, 42) ja quantizada em RGB565
+        sctx.putImageData(quantImageData, 80, 42);
+
+        if (rawText) {
+          sctx.font = '14px sans-serif';
+          sctx.fillStyle = COL_TEXT;
+          sctx.textAlign = 'left';
+          sctx.textBaseline = 'top';
+          const lines = wrapLines(sctx, rawText, 288);
+          truncated = lines.length > 3;
+          lines.slice(0, 3).forEach((ln, idx) => {
+            sctx.fillText(ln, 16, 170 + idx * 18);
+          });
+        }
+      } else {
+        modeBadge.textContent = 'Só texto';
+
+        // Card arredondado (16, 52, 288, 120, r=10)
+        drawRoundRect(sctx, 16, 52, 288, 120, 10);
+        sctx.fillStyle = COL_CARD;
+        sctx.fill();
+        sctx.strokeStyle = COL_HEART;
+        sctx.lineWidth = 1.5;
+        sctx.stroke();
+
+        // Coracao (160, 74)
+        drawHeart(sctx, 160, 74, 10, COL_HEART);
+
+        const displayMsg = rawText || 'Pensando em você.';
+        sctx.font = '14px sans-serif';
+        sctx.fillStyle = rawText ? COL_TEXT : COL_MUTED;
+        sctx.textAlign = 'left';
+        sctx.textBaseline = 'top';
+        const lines = wrapLines(sctx, displayMsg, 264);
+        truncated = lines.length > 3;
+        lines.slice(0, 3).forEach((ln, idx) => {
+          sctx.fillText(ln, 28, 96 + idx * 20);
+        });
+      }
+
+      previewWarn.textContent = truncated
+        ? 'Atenção: o texto passou de 3 linhas e será cortado na tela da placa.'
+        : '';
+    }
+
+    messageEl.addEventListener('input', () => {
+      charsEl.textContent = messageEl.value.length;
+      renderPreview();
+    });
+
     photoEl.addEventListener('change', () => {
       const file = photoEl.files && photoEl.files[0];
       if (!file) {
         imageB64 = null;
-        previewWrap.classList.remove('visible');
+        quantImageData = null;
+        clearPhotoBtn.classList.remove('visible');
+        renderPreview();
         return;
       }
       const img = new Image();
@@ -213,7 +404,7 @@
       img.onload = () => {
         URL.revokeObjectURL(url);
         const srcRatio = img.width / img.height;
-        const dstRatio = W / H;
+        const dstRatio = IMG_W / IMG_H;
         let sx = 0, sy = 0, sw = img.width, sh = img.height;
         if (srcRatio > dstRatio) {
           sw = img.height * dstRatio;
@@ -222,12 +413,15 @@
           sh = img.width / dstRatio;
           sy = (img.height - sh) / 2;
         }
-        ctx.clearRect(0, 0, W, H);
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+        workCtx.clearRect(0, 0, IMG_W, IMG_H);
+        workCtx.drawImage(img, sx, sy, sw, sh, 0, 0, IMG_W, IMG_H);
 
-        const data = ctx.getImageData(0, 0, W, H).data;
-        const out = new Uint8Array(W * H * 2);
+        const imgData = workCtx.getImageData(0, 0, IMG_W, IMG_H);
+        const data = imgData.data;
+        const out = new Uint8Array(IMG_W * IMG_H * 2);
+        const previewData = new ImageData(IMG_W, IMG_H);
         let j = 0;
+
         for (let i = 0; i < data.length; i += 4) {
           const r = data[i];
           const g = data[i + 1];
@@ -235,9 +429,18 @@
           const v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
           out[j++] = (v >> 8) & 0xFF;
           out[j++] = v & 0xFF;
+
+          // Quantizacao fiel ao RGB565 para o preview
+          previewData.data[i] = r & 0xF8;
+          previewData.data[i + 1] = g & 0xFC;
+          previewData.data[i + 2] = b & 0xF8;
+          previewData.data[i + 3] = 255;
         }
+
         imageB64 = uint8ToBase64(out);
-        previewWrap.classList.add('visible');
+        quantImageData = previewData;
+        clearPhotoBtn.classList.add('visible');
+        renderPreview();
       };
       img.src = url;
     });
@@ -245,7 +448,9 @@
     clearPhotoBtn.addEventListener('click', () => {
       photoEl.value = '';
       imageB64 = null;
-      previewWrap.classList.remove('visible');
+      quantImageData = null;
+      clearPhotoBtn.classList.remove('visible');
+      renderPreview();
     });
 
     form.addEventListener('submit', async (e) => {
@@ -287,6 +492,8 @@
         submitBtn.disabled = false;
       }
     });
+
+    renderPreview();
   </script>
 </body>
 </html>
