@@ -47,7 +47,43 @@
     .sub {
       font-size: 0.85rem;
       color: var(--muted);
-      margin-bottom: 18px;
+      margin-bottom: 14px;
+    }
+    .device-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #111117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 14px;
+      font-size: 0.82rem;
+    }
+    .device-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .dot.online {
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(61, 220, 151, 0.7);
+    }
+    .dot.offline {
+      background: var(--err);
+    }
+    .device-meta {
+      color: var(--muted);
+      font-size: 0.76rem;
     }
     .preview-panel {
       background: #09090d;
@@ -186,6 +222,14 @@
   <main class="card">
     <h1>PARADOXO <span>// FEED</span></h1>
     <p class="sub">Veja como o recado vai aparecer na tela antes de enviar.</p>
+
+    <div class="device-bar" aria-live="polite">
+      <div class="device-status">
+        <span id="deviceDot" class="dot"></span>
+        <span id="deviceLabel">Verificando placa...</span>
+      </div>
+      <span id="deviceMeta" class="device-meta"></span>
+    </div>
 
     <section class="preview-panel" aria-label="Preview da tela do Paradoxo">
       <div class="preview-label">
@@ -493,6 +537,42 @@
       }
     });
 
+    const deviceDot = document.getElementById('deviceDot');
+    const deviceLabel = document.getElementById('deviceLabel');
+    const deviceMeta = document.getElementById('deviceMeta');
+
+    function formatAgo(sec) {
+      if (sec === null || sec === undefined) return 'nunca conectou';
+      if (sec < 60) return `há ${sec}s`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `há ${min} min`;
+      const hr = Math.floor(min / 60);
+      return `há ${hr}h`;
+    }
+
+    async function refreshDeviceStatus() {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.online) {
+          deviceDot.className = 'dot online';
+          deviceLabel.textContent = 'Placa online';
+          deviceMeta.textContent = `visto ${formatAgo(data.seconds_ago)}`;
+        } else {
+          deviceDot.className = 'dot offline';
+          deviceLabel.textContent = 'Placa offline';
+          deviceMeta.textContent = data.last_seen ? `último sinal ${formatAgo(data.seconds_ago)}` : 'aguardando conexão';
+        }
+      } catch (_) {
+        deviceDot.className = 'dot';
+        deviceLabel.textContent = 'Status indisponível';
+        deviceMeta.textContent = '';
+      }
+    }
+
+    refreshDeviceStatus();
+    setInterval(refreshDeviceStatus, 15000);
     renderPreview();
   </script>
 </body>
