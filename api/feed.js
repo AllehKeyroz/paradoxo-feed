@@ -70,8 +70,9 @@ module.exports = async (req, res) => {
     }
     const data = await ghRes.json();
     const raw = Buffer.from(data.content || '', 'base64').toString('utf8');
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return res.status(200).send(raw);
+    const parsed = JSON.parse(raw);
+    parsed.server_time = Math.floor(Date.now() / 1000);
+    return res.status(200).json(parsed);
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Erro ao ler feed' });
   }
